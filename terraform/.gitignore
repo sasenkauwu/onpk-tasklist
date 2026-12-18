@@ -1,0 +1,7 @@
+# Stiahnute providery a moduly
+.terraform/
+# State obsahuje citlive udaje, je v S3
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log

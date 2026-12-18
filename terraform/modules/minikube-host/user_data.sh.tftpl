@@ -1,0 +1,81 @@
+#!/bin/bash
+# Spusti sa raz, pri prvom starte servera. Vypis: /var/log/cloud-init-output.log
+set -euxo pipefail
+
+MINIKUBE_VERSION=v1.39.0
+KUBECTL_VERSION=v1.37.0
+HELM_VERSION=v4.3.0
+
+# 1. Docker a git
+dnf install -y docker git
+systemctl enable --now docker
+usermod -aG docker ec2-user
+
+# 2. minikube, kubectl a helm. Pri kazdom sa overi kontrolny sucet.
+cd "$(mktemp -d)"
+download() {
+  curl -fsSL --retry 5 -o "$2" "$1"
+  sum=$(curl -fsSL --retry 5 "$1.sha256" | awk '{print $1}')
+  echo "$sum  $2" | sha256sum -c -
+}
+download "https://storage.googleapis.com/minikube/releases/$MINIKUBE_VERSION/minikube-linux-amd64" minikube
+download "https://dl.k8s.io/release/$KUBECTL_VERSION/bin/linux/amd64/kubectl" kubectl
+download "https://get.helm.sh/helm-$HELM_VERSION-linux-amd64.tar.gz" helm.tar.gz
+tar -xzf helm.tar.gz --strip-components=1 linux-amd64/helm
+install -m 0755 minikube kubectl helm /usr/local/bin/
+
+# 3. Skript, ktory spusti klaster a nasadi aplikaciu rovnakymi chartmi ako lokalne
+cat > /usr/local/bin/tasklist-up <<'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+cd "$HOME"
+
+# 0.0.0.0 = port je dostupny aj zvonku servera. Koho pusti dnu, rozhoduje Security Group.
+minikube start --driver=docker --cpus=2 --memory=${minikube_memory}mb \
+  --ports=0.0.0.0:${app_port}:${app_port}
+
+if [ ! -d repo ]; then
+  git clone --quiet --depth 1 --branch "v${app_version}" "${repo_url}" repo.tmp
+  mv repo.tmp repo
+fi
+
+helm upgrade --install tasklist-mongodb repo/charts/mongodb \
+  --namespace tasklist --create-namespace --wait --timeout 10m
+
+helm upgrade --install tasklist-backend repo/charts/backend \
+  --namespace tasklist --wait --timeout 10m \
+  --set-string image.tag="${app_version}"
+
+helm upgrade --install tasklist-frontend repo/charts/frontend \
+  --namespace tasklist --wait --timeout 10m \
+  --set-string image.tag="${app_version}" \
+  --set service.type=NodePort --set service.nodePort=${app_port}
+
+echo "HOTOVO: TaskList ${app_version} bezi na porte ${app_port}"
+SCRIPT
+chmod 0755 /usr/local/bin/tasklist-up
+
+# 4. Sluzba, aby aplikacia nabehla aj po restarte servera
+cat > /etc/systemd/system/tasklist.service <<'UNIT'
+[Unit]
+Description=TaskList v minikube
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=ec2-user
+Environment=HOME=/home/ec2-user
+ExecStartPre=/usr/bin/rm -rf /home/ec2-user/repo.tmp
+ExecStart=/usr/local/bin/tasklist-up
+TimeoutStartSec=30min
+Restart=on-failure
+RestartSec=20
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now tasklist.service
