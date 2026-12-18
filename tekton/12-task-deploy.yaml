@@ -1,0 +1,51 @@
+# Nasadi vsetky tri charty cez helm upgrade --install.
+# Do klastra sa prihlasuje cez ServiceAccount, ziadny kubeconfig netreba.
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: tasklist-deploy
+  namespace: cicd
+  labels:
+    app.kubernetes.io/part-of: tasklist
+spec:
+  params:
+    - name: version
+      type: string
+    - name: image-prefix
+      type: string
+    - name: namespace
+      type: string
+  workspaces:
+    - name: source
+  steps:
+    - name: helm-upgrade
+      image: alpine/helm:4.3.0
+      workingDir: $(workspaces.source.path)/repo/charts
+      env:
+        - name: VERSION
+          value: $(params.version)
+        - name: IMAGE_PREFIX
+          value: $(params.image-prefix)
+        - name: NAMESPACE
+          value: $(params.namespace)
+      script: |
+        #!/bin/sh
+        set -eu
+        for chart in mongodb backend frontend; do
+          helm lint "./$chart"
+        done
+
+        # Databaza: heslo sa nikam neposiela, chart si nacita existujuci Secret.
+        helm upgrade --install tasklist-mongodb ./mongodb \
+          --namespace "$NAMESPACE" --wait --timeout 5m
+
+        for component in backend frontend; do
+          helm upgrade --install "tasklist-$component" "./$component" \
+            --namespace "$NAMESPACE" \
+            --set-string image.repository="$IMAGE_PREFIX-$component" \
+            --set-string image.tag="$VERSION" \
+            --set-string config.appVersion="$VERSION" \
+            --wait --timeout 5m
+        done
+
+        helm list --namespace "$NAMESPACE"

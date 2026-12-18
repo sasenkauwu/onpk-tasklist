@@ -1,0 +1,44 @@
+# Opyta sa beziacej aplikacie na verziu. Ak v klastri ostala stara, pipeline skonci chybou.
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: tasklist-verify
+  namespace: cicd
+  labels:
+    app.kubernetes.io/part-of: tasklist
+spec:
+  params:
+    - name: version
+      type: string
+    - name: url
+      type: string
+  steps:
+    - name: check-version
+      image: alpine:3.22
+      env:
+        - name: VERSION
+          value: $(params.version)
+        - name: URL
+          value: $(params.url)
+      script: |
+        #!/bin/sh
+        # Pocas vymeny podov chvilu odpovedaju aj stare, preto treba 5 spravnych odpovedi za sebou.
+        get() { wget -q -T 3 -O - "$URL$1" 2>/dev/null | sed -n 's/.*"version":"\([^"]*\)".*/\1/p'; }
+        ok=0
+        for i in $(seq 1 40); do
+          web=$(get /version)
+          api=$(get /api/info)
+          echo "pokus $i: web=$web api=$api (ma byt $VERSION)"
+          if [ "$web" = "$VERSION" ] && [ "$api" = "$VERSION" ]; then
+            ok=$((ok + 1))
+          else
+            ok=0
+          fi
+          if [ "$ok" -ge 5 ]; then
+            echo "OK: v klastri bezi verzia $VERSION"
+            exit 0
+          fi
+          sleep 2
+        done
+        echo "CHYBA: pipeline presla, ale v klastri nebezi verzia $VERSION" >&2
+        exit 1

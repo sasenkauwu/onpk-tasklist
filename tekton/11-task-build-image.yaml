@@ -1,0 +1,41 @@
+# Postavi jeden image a posle ho na Docker Hub.
+# Kaniko nepotrebuje Docker daemon ani privilegovany kontajner.
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: tasklist-build-image
+  namespace: cicd
+  labels:
+    app.kubernetes.io/part-of: tasklist
+spec:
+  params:
+    - name: component
+      type: string
+      description: Priecinok s Dockerfile (frontend alebo backend)
+    - name: image
+      type: string
+      description: Cele meno image aj s tagom
+  workspaces:
+    - name: source
+  results:
+    - name: digest
+      description: Odtlacok (digest) nahrateho image
+  steps:
+    - name: build-and-push
+      image: ghcr.io/osscontainertools/kaniko:v1.28.4
+      command: ["/kaniko/executor"]
+      args:
+        - --context=dir://$(workspaces.source.path)/repo/$(params.component)
+        - --dockerfile=$(workspaces.source.path)/repo/$(params.component)/Dockerfile
+        - --destination=$(params.image)
+        - --digest-file=$(results.digest.path)
+      env:
+        # Sem Tekton zapise prihlasenie zo Secretu pripojeneho k ServiceAccountu.
+        - name: HOME
+          value: /tekton/home
+        - name: DOCKER_CONFIG
+          value: /tekton/home/.docker
+      securityContext:
+        # Kaniko rozbaluje vrstvy image, preto root, ale nie privilegovany.
+        runAsUser: 0
+        privileged: false

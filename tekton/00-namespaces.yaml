@@ -1,0 +1,15 @@
+# cicd     = tu bezia pipeline a lezi Docker Hub token
+# tasklist = tu bezi aplikacia
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cicd
+  labels:
+    app.kubernetes.io/part-of: tasklist
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tasklist
+  labels:
+    app.kubernetes.io/part-of: tasklist

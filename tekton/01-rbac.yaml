@@ -1,0 +1,64 @@
+# Dva ServiceAccounty, kazdy ma iba to, co potrebuje.
+
+# 1. Build: ma Docker Hub token, v klastri nesmie menit nic.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tasklist-build
+  namespace: cicd
+  labels:
+    app.kubernetes.io/part-of: tasklist
+secrets:
+  # Vytvara sa prikazom, v gite nie je. Postup je v tekton/README.md.
+  - name: docker-hub
+---
+# 2. Nasadenie: smie menit iba namespace tasklist, Docker Hub token nema.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tasklist-deploy
+  namespace: cicd
+  labels:
+    app.kubernetes.io/part-of: tasklist
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tasklist-deploy
+  namespace: tasklist
+  labels:
+    app.kubernetes.io/part-of: tasklist
+rules:
+  # Secret potrebuje Helm aj na ulozenie historie nasadeni.
+  - apiGroups: [""]
+    resources: ["services", "secrets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["policy"]
+    resources: ["poddisruptionbudgets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # Iba citanie, aby helm --wait vedel, ci uz pody bezia.
+  - apiGroups: [""]
+    resources: ["pods", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tasklist-deploy
+  namespace: tasklist
+  labels:
+    app.kubernetes.io/part-of: tasklist
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: tasklist-deploy
+subjects:
+  - kind: ServiceAccount
+    name: tasklist-deploy
+    namespace: cicd

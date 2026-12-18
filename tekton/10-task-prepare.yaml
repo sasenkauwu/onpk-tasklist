@@ -1,0 +1,77 @@
+# Stiahne zdrojovy kod a urci verziu.
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: tasklist-prepare
+  namespace: cicd
+  labels:
+    app.kubernetes.io/part-of: tasklist
+spec:
+  params:
+    - name: repo-url
+      type: string
+    - name: revision
+      type: string
+      description: Vetva, tag alebo commit
+    - name: version
+      type: string
+      default: ""
+      description: Vynutena verzia. Prazdne = urci sa z Git tagu.
+  workspaces:
+    - name: source
+  results:
+    - name: version
+      description: Semanticka verzia, ktorou sa oznacia images
+    - name: commit
+      description: Skrateny commit SHA
+  steps:
+    - name: clone-and-version
+      image: alpine/git:2.54.1
+      env:
+        - name: REPO_URL
+          value: $(params.repo-url)
+        - name: REVISION
+          value: $(params.revision)
+        - name: VERSION
+          value: $(params.version)
+        - name: DIR
+          value: $(workspaces.source.path)/repo
+        - name: VERSION_FILE
+          value: $(results.version.path)
+        - name: COMMIT_FILE
+          value: $(results.commit.path)
+      script: |
+        #!/bin/sh
+        set -eu
+        git clone --quiet "$REPO_URL" "$DIR"
+        cd "$DIR"
+        git checkout --quiet "$REVISION"
+        commit=$(git rev-parse --short=7 HEAD)
+
+        if [ -n "$VERSION" ]; then
+          version="$VERSION"
+        elif tag=$(git describe --tags --exact-match --match 'v[0-9]*' 2>/dev/null); then
+          # Commit ma tag, napr. v1.1.0 -> 1.1.0
+          version="${tag#v}"
+        else
+          # Commit bez tagu -> vyvojova verzia po poslednom tagu, napr. 1.1.1-dev.2.gabc1234
+          if last=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null); then
+            count=$(git rev-list --count "$last..HEAD")
+          else
+            last="v0.0.0"
+            count=$(git rev-list --count HEAD)
+          fi
+          base="${last#v}"
+          base="${base%%-*}"
+          version="${base%.*}.$(( ${base##*.} + 1 ))-dev.${count}.g${commit}"
+        fi
+
+        if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+          echo "CHYBA: '$version' nie je semanticka verzia" >&2
+          exit 1
+        fi
+
+        printf '%s' "$version" > "$VERSION_FILE"
+        printf '%s' "$commit" > "$COMMIT_FILE"
+        echo "commit:  $commit"
+        echo "verzia:  $version"

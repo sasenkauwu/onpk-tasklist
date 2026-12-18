@@ -1,0 +1,95 @@
+# prepare -> build-frontend + build-backend (naraz) -> deploy -> verify
+#            \_____________ CI ______________/        \____ CD ____/
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: tasklist
+  namespace: cicd
+  labels:
+    app.kubernetes.io/part-of: tasklist
+spec:
+  params:
+    - name: repo-url
+      type: string
+    - name: revision
+      type: string
+      default: main
+    - name: version
+      type: string
+      default: ""
+    - name: image-prefix
+      type: string
+      description: Docker Hub pouzivatel a zaciatok mena, napr. mokosova1/tasklist
+    - name: namespace
+      type: string
+      default: tasklist
+  workspaces:
+    - name: source
+  results:
+    - name: version
+      value: $(tasks.prepare.results.version)
+  tasks:
+    - name: prepare
+      taskRef:
+        name: tasklist-prepare
+      params:
+        - name: repo-url
+          value: $(params.repo-url)
+        - name: revision
+          value: $(params.revision)
+        - name: version
+          value: $(params.version)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: build-frontend
+      runAfter: ["prepare"]
+      taskRef:
+        name: tasklist-build-image
+      params:
+        - name: component
+          value: frontend
+        - name: image
+          value: docker.io/$(params.image-prefix)-frontend:$(tasks.prepare.results.version)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: build-backend
+      runAfter: ["prepare"]
+      taskRef:
+        name: tasklist-build-image
+      params:
+        - name: component
+          value: backend
+        - name: image
+          value: docker.io/$(params.image-prefix)-backend:$(tasks.prepare.results.version)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: deploy
+      runAfter: ["build-frontend", "build-backend"]
+      taskRef:
+        name: tasklist-deploy
+      params:
+        - name: version
+          value: $(tasks.prepare.results.version)
+        - name: image-prefix
+          value: $(params.image-prefix)
+        - name: namespace
+          value: $(params.namespace)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: verify
+      runAfter: ["deploy"]
+      taskRef:
+        name: tasklist-verify
+      params:
+        - name: version
+          value: $(tasks.prepare.results.version)
+        - name: url
+          value: http://tasklist-frontend.$(params.namespace).svc.cluster.local

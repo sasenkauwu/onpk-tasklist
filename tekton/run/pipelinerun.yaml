@@ -1,0 +1,38 @@
+# Jedno spustenie pipeline. Meno sa generuje, preto kubectl create, nie apply:
+#   kubectl create -f tekton/run/pipelinerun.yaml
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  generateName: tasklist-
+  namespace: cicd
+  labels:
+    app.kubernetes.io/part-of: tasklist
+spec:
+  pipelineRef:
+    name: tasklist
+  params:
+    - name: repo-url
+      value: https://github.com/sasenkauwu/onpk-tasklist.git
+    - name: revision
+      value: main
+    - name: image-prefix
+      value: mokosova1/tasklist
+  # Kazda uloha ma iba prava, ktore potrebuje. Ostatne bezia pod uctom bez prav.
+  taskRunSpecs:
+    - pipelineTaskName: build-frontend
+      serviceAccountName: tasklist-build
+    - pipelineTaskName: build-backend
+      serviceAccountName: tasklist-build
+    - pipelineTaskName: deploy
+      serviceAccountName: tasklist-deploy
+  workspaces:
+    - name: source
+      # Novy docasny disk pre kazde spustenie, z predvolenej StorageClass.
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 1Gi
+  timeouts:
+    pipeline: 30m
