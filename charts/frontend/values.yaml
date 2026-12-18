@@ -1,0 +1,35 @@
+# Prepise meno objektov. Prazdne = pouzije sa meno releasu.
+fullnameOverride: ""
+
+# Pocet instancii. Dve = jedna moze vypadnut a aplikacia bezi dalej.
+replicaCount: 2
+
+image:
+  repository: mokosova1/tasklist-frontend
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+
+config:
+  # Adresa backendu v klastri (meno Service).
+  backendUrl: http://tasklist-backend:8080
+  # Verzia v paticke. Prazdne = pouzije sa image.tag.
+  appVersion: ""
+
+service:
+  # NodePort     = minikube lokalne aj na EC2
+  # LoadBalancer = Amazon EKS
+  # ClusterIP    = iba vnutri klastra
+  type: NodePort
+  port: 80
+  # Pouzije sa iba pri type: NodePort. Rozsah 30000 az 32767.
+  nodePort: 30080
+  # Napr. pre EKS: service.beta.kubernetes.io/aws-load-balancer-type: "nlb"
+  annotations: {}
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 250m
+    memory: 128Mi

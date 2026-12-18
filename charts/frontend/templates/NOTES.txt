@@ -1,0 +1,19 @@
+Frontend "{{ .Release.Name }}" je nasadeny v namespace "{{ .Release.Namespace }}".
+
+Verzia:           {{ .Values.config.appVersion | default .Values.image.tag }}
+Pocet instancii:  {{ .Values.replicaCount }}
+Backend:          {{ .Values.config.backendUrl }}
+Typ Service:      {{ .Values.service.type }}
+
+Ako otvorit aplikaciu:
+{{- if eq .Values.service.type "NodePort" }}
+  http://ADRESA_UZLA:{{ .Values.service.nodePort | default "PORT (kubectl get svc)" }}
+  lokalny minikube spusteny s --ports:  http://localhost:{{ .Values.service.nodePort | default "PORT" }}
+  EC2:                                  http://VEREJNA_IP:{{ .Values.service.nodePort | default "PORT" }}
+{{- else if eq .Values.service.type "LoadBalancer" }}
+  kubectl -n {{ .Release.Namespace }} get svc {{ include "frontend.fullname" . }} --watch
+  Ked sa vyplni EXTERNAL-IP, otvorte http://EXTERNAL-IP:{{ .Values.service.port }}
+{{- else }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "frontend.fullname" . }} 3000:{{ .Values.service.port }}
+  potom http://localhost:3000
+{{- end }}

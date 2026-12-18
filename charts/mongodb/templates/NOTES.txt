@@ -1,0 +1,9 @@
+MongoDB "{{ .Release.Name }}" je nasadena v namespace "{{ .Release.Namespace }}".
+
+Adresa v klastri:  {{ include "mongodb.fullname" . }}:{{ .Values.service.port }}
+Prihlasenie:       Secret "{{ include "mongodb.fullname" . }}" (heslo sa tu zamerne nevypisuje)
+
+Stav:
+  kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ include "mongodb.fullname" . }}
+
+Data su v emptyDir, pri restarte podu sa stratia.

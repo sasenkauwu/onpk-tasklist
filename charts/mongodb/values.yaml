@@ -1,0 +1,24 @@
+# Prepise meno objektov. Prazdne = pouzije sa meno releasu.
+fullnameOverride: ""
+
+image:
+  repository: mongo
+  tag: "7"
+  pullPolicy: IfNotPresent
+
+# Prihlasovacie udaje. V gite musia zostat PRAZDNE.
+# Prazdne = chart ich pri prvej instalacii vygeneruje a pri upgrade pouzije tie iste.
+auth:
+  username: ""
+  password: ""
+
+service:
+  port: 27017
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi

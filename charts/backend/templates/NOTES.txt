@@ -1,0 +1,10 @@
+Backend "{{ .Release.Name }}" je nasadeny v namespace "{{ .Release.Namespace }}".
+
+Verzia:            {{ .Values.config.appVersion | default .Values.image.tag }}
+Pocet instancii:   {{ .Values.replicaCount }}
+Adresa v klastri:  http://{{ include "backend.fullname" . }}:{{ .Values.service.port }}
+
+Pody budu Ready az po pripojeni k databaze. Overenie:
+  kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ include "backend.fullname" . }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "backend.fullname" . }} 8080:{{ .Values.service.port }}
+  curl http://localhost:8080/api/info

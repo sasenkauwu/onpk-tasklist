@@ -1,0 +1,32 @@
+# Prepise meno objektov. Prazdne = pouzije sa meno releasu.
+fullnameOverride: ""
+
+# Pocet instancii. Dve = jedna moze vypadnut a aplikacia bezi dalej.
+replicaCount: 2
+
+image:
+  repository: mokosova1/tasklist-backend
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+
+config:
+  # Meno databazy v MongoDB.
+  mongoDatabase: todos
+  # Verzia v paticke. Prazdne = pouzije sa image.tag.
+  appVersion: ""
+
+# Odkaz na Secret s connection stringom. Samotna hodnota tu nikdy nie je.
+mongodb:
+  existingSecret: tasklist-mongodb
+  urlKey: MONGO_URL
+
+service:
+  port: 8080
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 96Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
