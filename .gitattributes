@@ -1,0 +1,4 @@
+# Vsetky texty maju v repozitari aj na disku linuxove konce riadkov (LF).
+# Skripty a Dockerfile s windowsovymi koncami (CRLF) by v Linuxe nefungovali.
+* text=auto eol=lf
+*.png binary

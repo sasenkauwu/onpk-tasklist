@@ -1,0 +1,10 @@
+# Co sa nema posielat do buildu ani dostat do image
+node_modules
+npm-debug.log*
+.env
+.env.*
+.git
+.gitignore
+.dockerignore
+Dockerfile
+README.md
